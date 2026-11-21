@@ -572,6 +572,17 @@ export async function handleApiRequest(request, env) {
     return json({ success: true }, 200, { "Set-Cookie": clearSessionCookie() });
   }
 
+  // La page newsletter vérifie la session au chargement pour ne pas
+  // redemander le mot de passe à chaque visite : sans cette route, le
+  // fetch retournait 404 et l'admin devait se reconnecter à chaque fois.
+  if (routeKey === "GET /api/admin/session") {
+    const authenticated = await isAuthenticated(request, env.SESSION_SECRET);
+    if (!authenticated) {
+      return json({ success: false, authenticated: false }, 401);
+    }
+    return json({ success: true, authenticated: true });
+  }
+
   if (
     protectedRoutes.has(routeKey) &&
     !(await isAuthenticated(request, env.SESSION_SECRET))
