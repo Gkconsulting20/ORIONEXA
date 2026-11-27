@@ -77,8 +77,17 @@ export default {
         const request = new Request("https://orionexa.net/api/newsletters", { method: "GET" });
         const newsletter = await generateNewsletter(request, env);
         console.log("Newsletter hebdomadaire générée :", newsletter.issue, newsletter.subject);
-        const sendResult = await sendLatestNewsletter(request, env);
-        console.log("Newsletter hebdomadaire envoyée :", sendResult.sent, "envoyés,", sendResult.failed, "échecs.");
+        // L'envoi ne doit JAMAIS faire échouer la publication : le numéro
+        // est déjà stocké en base à ce stade. Un échec Brevo (clé invalide,
+        // réseau, destinataires) est journalisé mais n'interrompt pas
+        // l'invocation — sinon un envoi en échec masquerait une génération
+        // réussie et fausserait le statut de l'exécution planifiée.
+        try {
+          const sendResult = await sendLatestNewsletter(request, env);
+          console.log("Newsletter hebdomadaire envoyée :", sendResult.sent, "envoyés,", sendResult.failed, "échecs.");
+        } catch (sendError) {
+          console.error("Échec de l'envoi de la newsletter (numéro déjà publié) :", sendError);
+        }
       } catch (error) {
         console.error("Échec de la newsletter hebdomadaire automatique :", error);
         throw error;
