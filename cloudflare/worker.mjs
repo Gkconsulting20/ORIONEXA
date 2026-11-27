@@ -63,6 +63,25 @@ export default {
   // abonnés actifs — sans relecture humaine (décision Cap, 20 nov. 2026).
   async scheduled(event, env, ctx) {
     ctx.waitUntil((async () => {
+      // Diagnostic temporaire (27 nov. 2026) : consigne l'étape et le message
+      // de toute erreur du déclenchement dans newsletter_diag, car les
+      // journaux du Worker ne sont pas consultables a posteriori ici.
+      // À retirer une fois la cause racine du non-envoi identifiée.
+      const diag = async (stage, error) => {
+        try {
+          await env.DB.prepare(
+            "INSERT INTO newsletter_diag (created_at, stage, message) VALUES (?, ?, ?)"
+          )
+            .bind(
+              new Date().toISOString(),
+              stage,
+              String((error && error.message) || error || "erreur inconnue").slice(0, 2000)
+            )
+            .run();
+        } catch {
+          // Diagnostic best-effort : ne jamais masquer l'erreur d'origine.
+        }
+      };
       try {
         // Garde anti-doublon : ne pas générer 2 numéros la même semaine
         // (par exemple si le déclencheur est rejoué après une erreur).
@@ -75,7 +94,13 @@ export default {
           return;
         }
         const request = new Request("https://orionexa.net/api/newsletters", { method: "GET" });
-        const newsletter = await generateNewsletter(request, env);
+        let newsletter;
+        try {
+          newsletter = await generateNewsletter(request, env);
+        } catch (error) {
+          await diag("generate", error);
+          throw error;
+        }
         console.log("Newsletter hebdomadaire générée :", newsletter.issue, newsletter.subject);
         // L'envoi ne doit JAMAIS faire échouer la publication : le numéro
         // est déjà stocké en base à ce stade. Un échec Brevo (clé invalide,
@@ -90,6 +115,7 @@ export default {
         }
       } catch (error) {
         console.error("Échec de la newsletter hebdomadaire automatique :", error);
+        await diag("scheduled", error);
         throw error;
       }
     })());
