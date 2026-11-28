@@ -298,12 +298,19 @@
                 
                 if (result.success) {
                     messageDiv.innerHTML = '<div class="success-message"><i class="fas fa-check-circle"></i> ' + result.message + '</div>';
+                    messageDiv.classList.remove('error');
+                    messageDiv.classList.add('success');
                     document.getElementById('newsletter-form').reset();
                 } else {
                     messageDiv.innerHTML = '<div class="error-message"><i class="fas fa-exclamation-circle"></i> ' + result.message + '</div>';
+                    messageDiv.classList.remove('success');
+                    messageDiv.classList.add('error');
                 }
             } catch (error) {
-                document.getElementById('form-message').innerHTML = '<div class="error-message"><i class="fas fa-exclamation-circle"></i> Une erreur est survenue. Veuillez réessayer.</div>';
+                const messageDiv = document.getElementById('form-message');
+                messageDiv.innerHTML = '<div class="error-message"><i class="fas fa-exclamation-circle"></i> Une erreur est survenue. Veuillez réessayer.</div>';
+                messageDiv.classList.remove('success');
+                messageDiv.classList.add('error');
             }
         });
 
@@ -389,9 +396,13 @@
                     loadAdminStats();
                 } else {
                     msgDiv.textContent = data.message || 'Connexion refusée.';
+                    msgDiv.classList.remove('success');
+                    msgDiv.classList.add('error');
                 }
             } catch (error) {
                 msgDiv.innerHTML = '<div class="error-message"><i class="fas fa-exclamation-circle"></i> Erreur de connexion</div>';
+                msgDiv.classList.remove('success');
+                msgDiv.classList.add('error');
             }
         });
 
