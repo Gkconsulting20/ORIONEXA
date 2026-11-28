@@ -16,7 +16,8 @@ const encoder = new TextEncoder();
 const protectedRoutes = new Set([
   "POST /api/newsletters/generate",
   "POST /api/newsletters/send",
-  "GET /api/newsletters/test-email"
+  "GET /api/newsletters/test-email",
+  "GET /api/admin/debug-brevo"
 ]);
 
 function json(data, status = 200, extraHeaders = {}) {
@@ -531,6 +532,26 @@ async function testEmailConnection(env) {
   return json({ success: true, message: `Connected as: ${account.email || "Brevo"}` });
 }
 
+// Diagnostic temporaire (admin uniquement) : décrit la clé Brevo stockée
+// dans le Worker SANS jamais la révéler (longueur, début, fin, empreinte
+// SHA-256). Sert à vérifier que la valeur enregistrée est bien la clé API
+// complète, quand Brevo refuse la connexion alors que la clé semble bonne.
+async function debugBrevoKey(env) {
+  const key = env.BREVO_API_KEY || "";
+  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(key));
+  const fingerprint = [...new Uint8Array(digest)]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  return json({
+    success: true,
+    configured: Boolean(key),
+    length: key.length,
+    prefix: key.slice(0, 8),
+    suffix: key.slice(-4),
+    sha256: fingerprint
+  });
+}
+
 async function askCloudflareAI(env, messages, maxTokens) {
   if (!env.AI) throw new Error("Le binding Workers AI n’est pas configuré.");
   let lastError = null;
@@ -695,6 +716,9 @@ export async function handleApiRequest(request, env) {
     }
     if (routeKey === "GET /api/newsletters/test-email") {
       return await testEmailConnection(env);
+    }
+    if (routeKey === "GET /api/admin/debug-brevo") {
+      return await debugBrevoKey(env);
     }
 
     if (routeKey === "POST /api/chat") {
