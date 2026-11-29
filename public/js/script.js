@@ -235,7 +235,7 @@ document.addEventListener('DOMContentLoaded', function() {
             if (plan === 'Entreprise') {
                 window.location.href = '/contact';
             } else {
-                alert(`Vous avez sélectionné le plan ${plan}. Pour finaliser votre abonnement, veuillez nous contacter.`);
+                alert(`Vous avez sélectionné la formule ${plan}. Pour recevoir votre devis personnalisé, veuillez nous contacter.`);
                 window.location.href = '/contact';
             }
         });

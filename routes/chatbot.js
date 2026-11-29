@@ -56,9 +56,10 @@ Services de Orionexa :
 - Programmes personnalisés selon vos besoins
 
 FORMULES D'ABONNEMENT :
-- Basique : 50 000 FCFA/mois (comptabilité en ligne simplifiée, déclarations fiscales, support email)
-- Professionnel : 150 000 FCFA/mois (comptabilité et fiscalité complète en ligne, digitalisation, tableau de bord temps réel, support prioritaire, formation incluse)
+- Basique : comptabilité en ligne simplifiée, déclarations fiscales, support email
+- Professionnel : comptabilité et fiscalité complète en ligne, digitalisation, tableau de bord temps réel, support prioritaire, formation incluse
 - Entreprise : Sur mesure (solution 100% personnalisée, accompagnement complet, formation sur mesure, amélioration de processus)
+Les tarifs sont établis sur devis personnalisé — ne cite JAMAIS de montant. Oriente vers /devis ou /contact pour un devis.
 
 CONTACT :
 - Email : contact@orionexa.com
