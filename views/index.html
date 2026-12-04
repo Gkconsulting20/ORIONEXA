@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="manifest" href="/manifest.json">
     <meta name="theme-color" content="#2c3e50">
+    <link rel="apple-touch-icon" href="/public/images/icon-192.png">
     <link rel="icon" type="image/png" href="/public/images/favicon.png">
 </head>
 <body>
@@ -31,6 +32,7 @@
                 <li><a href="/newsletter">Newsletter</a></li>
                 <li><a href="/contact">Contact</a></li>
                 <li><a href="/abonnement" class="btn-abonnement">Abonnements</a></li>
+                <li id="installAppItem" style="display: none;"><button id="installAppBtn" class="btn-install-app" type="button"><i class="fas fa-download"></i> Installer l'application</button></li>
             </ul>
         </nav>
     </header>
@@ -201,10 +203,35 @@
     <script src="/public/js/animations.js"></script>
     <script>
         if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('/public/sw.js')
+            navigator.serviceWorker.register('/sw.js')
                 .then(reg => console.log('Service Worker registered'))
                 .catch(err => console.log('Service Worker registration failed'));
         }
+        // Bouton « Installer l'application » (PWA) : visible seulement quand
+        // le navigateur propose l'installation, caché en mode standalone.
+        (function () {
+            var item = document.getElementById('installAppItem');
+            var btn = document.getElementById('installAppBtn');
+            if (!item || !btn) return;
+            if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone) return;
+            var deferredPrompt = null;
+            window.addEventListener('beforeinstallprompt', function (e) {
+                e.preventDefault();
+                deferredPrompt = e;
+                item.style.display = '';
+            });
+            btn.addEventListener('click', function () {
+                if (!deferredPrompt) return;
+                deferredPrompt.prompt();
+                deferredPrompt.userChoice.then(function () {
+                    deferredPrompt = null;
+                    item.style.display = 'none';
+                });
+            });
+            window.addEventListener('appinstalled', function () {
+                item.style.display = 'none';
+            });
+        })();
     </script>
 </body>
 </html>

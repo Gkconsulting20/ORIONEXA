@@ -18,7 +18,8 @@ const PAGE_ASSETS = new Map([
   ["/prospectus", "/views/prospectus.html"],
   ["/applications/erp-gk", "/views/erp-gk.html"],
   ["/orionexa-ai", "/views/orionexa-ai.html"],
-  ["/manifest.json", "/public/manifest.json"]
+  ["/manifest.json", "/public/manifest.json"],
+  ["/sw.js", "/public/sw.js"]
 ]);
 
 function disableCaching(response) {
