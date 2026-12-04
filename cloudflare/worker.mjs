@@ -64,6 +64,44 @@ export default {
   // abonnés actifs — sans relecture humaine (décision Cap, 20 nov. 2026).
   async scheduled(event, env, ctx) {
     ctx.waitUntil((async () => {
+      const startedAt = new Date().toISOString();
+      // Trace durable de chaque exécution planifiée (table créée si besoin).
+      // La console Workers Logs n'est pas consultable par API : cette trace
+      // en base est la preuve de ce qui s'est passé chaque vendredi.
+      const logRun = async (outcome, details = {}) => {
+        try {
+          await env.DB.prepare(
+            `CREATE TABLE IF NOT EXISTS newsletter_runs (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              started_at TEXT NOT NULL,
+              finished_at TEXT NOT NULL,
+              outcome TEXT NOT NULL,
+              issue INTEGER,
+              sent INTEGER,
+              failed INTEGER,
+              error TEXT
+            )`
+          ).run();
+          await env.DB.prepare(
+            `INSERT INTO newsletter_runs
+              (started_at, finished_at, outcome, issue, sent, failed, error)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`
+          )
+            .bind(
+              startedAt,
+              new Date().toISOString(),
+              outcome,
+              details.issue ?? null,
+              details.sent ?? null,
+              details.failed ?? null,
+              details.error ? String(details.error).slice(0, 500) : null
+            )
+            .run();
+        } catch (logError) {
+          console.error("Impossible de tracer l'exécution planifiée :", logError);
+        }
+      };
+      const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       try {
         // Garde anti-doublon : ne pas générer 2 numéros la même semaine
         // (par exemple si le déclencheur est rejoué après une erreur).
@@ -73,24 +111,50 @@ export default {
         const last = latest?.created_at ? new Date(latest.created_at).getTime() : 0;
         if (Number.isFinite(last) && Date.now() - last < 6 * 86400000) {
           console.log("Newsletter hebdomadaire déjà générée récemment, génération ignorée.");
+          await logRun("skipped");
           return;
         }
         const request = new Request("https://orionexa.net/api/newsletters", { method: "GET" });
-        const newsletter = await generateNewsletter(request, env);
+        // La génération dépend de services externes (Serper, Workers AI) :
+        // une erreur passagère ne doit pas faire rater la newsletter de la
+        // semaine — on réessaie 3 fois avant d'abandonner.
+        let newsletter = null;
+        let lastError = null;
+        for (let attempt = 1; attempt <= 3; attempt += 1) {
+          try {
+            newsletter = await generateNewsletter(request, env);
+            break;
+          } catch (attemptError) {
+            lastError = attemptError;
+            console.error(`Génération de la newsletter (tentative ${attempt}/3) :`, attemptError);
+            if (attempt < 3) await sleep(5000);
+          }
+        }
+        if (!newsletter) throw lastError;
         console.log("Newsletter hebdomadaire générée :", newsletter.issue, newsletter.subject);
         // L'envoi ne doit JAMAIS faire échouer la publication : le numéro
         // est déjà stocké en base à ce stade. Un échec Brevo (clé invalide,
         // réseau, destinataires) est journalisé mais n'interrompt pas
         // l'invocation — sinon un envoi en échec masquerait une génération
         // réussie et fausserait le statut de l'exécution planifiée.
+        let sent = 0;
+        let failed = 0;
         try {
           const sendResult = await sendLatestNewsletter(request, env);
-          console.log("Newsletter hebdomadaire envoyée :", sendResult.sent, "envoyés,", sendResult.failed, "échecs.");
+          sent = sendResult.sent || 0;
+          failed = sendResult.failed || 0;
+          console.log("Newsletter hebdomadaire envoyée :", sent, "envoyés,", failed, "échecs.");
         } catch (sendError) {
           console.error("Échec de l'envoi de la newsletter (numéro déjà publié) :", sendError);
         }
+        await logRun(failed > 0 && sent === 0 ? "sent_failed" : "sent", {
+          issue: newsletter.issue,
+          sent,
+          failed
+        });
       } catch (error) {
         console.error("Échec de la newsletter hebdomadaire automatique :", error);
+        await logRun("failed", { error: error?.message || error });
         throw error;
       }
     })());
