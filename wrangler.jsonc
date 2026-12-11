@@ -11,7 +11,7 @@
     "enabled": true
   },
   "triggers": {
-    "crons": ["0 7 * * 5"]
+    "crons": ["0 7 * * FRI"]
   },
   "ai": {
     "binding": "AI"
