@@ -14,7 +14,6 @@ Services de Orionexa :
 - Saisie comptable quotidienne et automatisée
 - Déclarations fiscales (TVA, IS, IRPP, etc.)
 - Tableaux de bord financiers en temps réel
-- Optimisation fiscale légale
 - Conseil en fiscalité d'entreprise
 - Gestion des contrôles fiscaux
 - Rapprochements bancaires automatisés
