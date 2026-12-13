@@ -61,7 +61,7 @@ FORMULES D'ABONNEMENT :
 Les tarifs sont établis sur devis personnalisé — ne cite JAMAIS de montant. Oriente vers /devis ou /contact pour un devis.
 
 CONTACT :
-- Email : contact@orionexa.com
+- Email : admin@orionexa.com
 - Téléphone : +228 71 06 27 30
 - Adresse : Lomé, Togo
 - Horaires : Lundi-Vendredi 8h-18h, Samedi 9h-13h
