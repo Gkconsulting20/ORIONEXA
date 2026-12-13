@@ -2766,3 +2766,227 @@ footer {
     border-radius: 8px;
     display: inline-block;
 }
+
+/* ===== Affichage téléphone (13 déc. 2026) =====
+   Corrections responsive uniquement : le rendu bureau (> 768 px)
+   est inchangé. Constats : logo de 300 px de large + menu empilé
+   dans l'en-tête collant, grilles minmax(350px) plus larges qu'un
+   écran de 360 px, cartes et formulaires trop rembourrés. */
+@media (max-width: 768px) {
+    html, body {
+        overflow-x: clip;
+        max-width: 100%;
+    }
+
+    img {
+        max-width: 100%;
+        height: auto;
+    }
+
+    .container, .container-fluid {
+        padding: 0 16px;
+    }
+
+    /* En-tête : logo réduit, menu en rangée défilante horizontalement */
+    header {
+        padding: 0.6rem 0 0.4rem;
+    }
+
+    nav {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.4rem;
+        padding: 0 16px;
+    }
+
+    .logo-img {
+        height: 46px;
+        max-width: 70vw;
+    }
+
+    .nav-links {
+        flex-direction: row;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        gap: 1.1rem;
+        padding: 0.3rem 0 0.5rem;
+    }
+
+    .nav-links::-webkit-scrollbar {
+        display: none;
+    }
+
+    .nav-links li {
+        flex: 0 0 auto;
+    }
+
+    .nav-links a {
+        white-space: nowrap;
+        padding: 0.45rem 0;
+    }
+
+    .btn-abonnement, .btn-install-app {
+        padding: 0.5rem 1rem;
+        white-space: nowrap;
+    }
+
+    /* Titres et sections */
+    .hero {
+        padding: 3rem 0;
+    }
+
+    .hero-banner {
+        min-height: 220px;
+    }
+
+    .hero-content h2 {
+        font-size: 1.7rem;
+    }
+
+    .hero-content p {
+        font-size: 1.05rem;
+    }
+
+    .page-header {
+        padding: 2.5rem 0;
+    }
+
+    .page-header h1 {
+        font-size: 1.8rem;
+    }
+
+    .app-hero h1 {
+        font-size: 1.9rem;
+    }
+
+    .app-hero-icon {
+        width: 84px;
+        height: 84px;
+        font-size: 2.6rem;
+    }
+
+    /* Toutes les grilles en une colonne, aucun minmax > écran */
+    .stats-grid, .services-grid, .testimonials-grid, .tools-grid,
+    .blog-grid, .blog-posts-grid, .apps-grid, .archives-grid,
+    .pricing-grid, .footer-content, .dashboard-cards,
+    .modules-grid, .advantages-grid, .benefits-grid,
+    .newsletter-content-grid, .newsletter-frequency {
+        grid-template-columns: 1fr;
+        gap: 1.25rem;
+    }
+
+    /* Cartes et panneaux : rembourrage réduit */
+    .service-card, .testimonial-card, .tool-card, .pricing-card,
+    .app-card, .contact-info, .contact-form, .devis-info,
+    .devis-form-container, .rdv-info, .rdv-form-container,
+    .service-item, .newsletter-form-card, .calculator-box,
+    .calc-inputs, .calc-result, .chatbot-container {
+        padding: 1.25rem;
+    }
+
+    /* Boutons pleine largeur, faciles à toucher */
+    .hero-buttons, .app-actions, .cta-buttons {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .hero-buttons a, .hero-buttons button,
+    .cta-button, .cta-button-secondary {
+        text-align: center;
+        width: 100%;
+    }
+
+    .hero-cta-section .cta-button,
+    .hero-cta-section .cta-button-secondary {
+        padding: 0.9rem 1rem;
+        font-size: 1rem;
+    }
+
+    /* Formulaires : 16 px évite le zoom automatique iOS */
+    .form-group input, .form-group textarea, .form-group select,
+    .newsletter-form input, .newsletter-form select,
+    .chat-input-area input, .chat-input-widget input,
+    .admin-login-panel input {
+        font-size: 16px;
+        max-width: 100%;
+    }
+
+    .newsletter-form {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .newsletter-form input {
+        min-width: 0;
+        width: 100%;
+    }
+
+    /* Onglets calculateurs / catégories FAQ défilants */
+    .calc-tabs, .faq-categories, .blog-filters {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        justify-content: flex-start;
+        padding-bottom: 0.4rem;
+    }
+
+    .calc-tabs::-webkit-scrollbar,
+    .faq-categories::-webkit-scrollbar,
+    .blog-filters::-webkit-scrollbar {
+        display: none;
+    }
+
+    .calc-tab, .faq-cat-btn, .filter-btn {
+        flex: 0 0 auto;
+        white-space: nowrap;
+    }
+
+    .result-item {
+        flex-wrap: wrap;
+        gap: 0.25rem 1rem;
+    }
+
+    /* Messages du chatbot lisibles */
+    .bot-message, .user-message {
+        max-width: 88%;
+    }
+
+    /* Fenêtre de chat dans l'écran */
+    .chat-widget {
+        right: 12px;
+        bottom: 12px;
+    }
+
+    .chat-box {
+        width: calc(100vw - 24px);
+        max-width: 350px;
+    }
+
+    /* Tableaux : défilement horizontal dans leur conteneur */
+    .table-container {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .dashboard-table {
+        min-width: 520px;
+    }
+
+    .admin-stats .stat-card {
+        min-width: 0;
+        flex: 1 1 40%;
+    }
+
+    /* Pied de page */
+    footer {
+        padding: 2rem 0 1rem;
+        margin-top: 2.5rem;
+    }
+
+    .footer-section a, .footer-section li {
+        overflow-wrap: anywhere;
+    }
+}

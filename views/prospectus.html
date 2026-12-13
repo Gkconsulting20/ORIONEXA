@@ -274,6 +274,21 @@
                 padding: 0;
             }
         }
+
+        /* Affichage téléphone (13 déc. 2026) */
+        @media (max-width: 640px) {
+            .prospectus { padding: 14px; }
+            .header { flex-direction: column; align-items: flex-start; gap: 12px; }
+            .logo-section img { height: 44px; max-width: 60vw; }
+            .logo-text h1 { font-size: 1.5rem; }
+            .contact-header { text-align: left; overflow-wrap: anywhere; }
+            .hero { padding: 22px 16px; }
+            .hero h2 { font-size: 1.35rem; }
+            .hero p { font-size: 1rem; }
+            .services-grid, .apps-grid, .advantages-list { grid-template-columns: 1fr; }
+            .cta-contact { flex-direction: column; align-items: center; gap: 10px; }
+            .cta-contact-item { overflow-wrap: anywhere; text-align: center; }
+        }
     </style>
 </head>
 <body>
