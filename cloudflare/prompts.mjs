@@ -12,7 +12,7 @@ Nos applications :
 Nos logiciels de comptabilité proposent un essai gratuit de 30 jours, puis 2 mois gratuits sur l'abonnement. Les tarifs sont établis sur devis personnalisé — ne cite jamais de montant. Pour découvrir nos formules, oriente vers la page /abonnement ou propose un devis personnalisé (/devis).
 
 CONTACT :
-- Email : admin@orionexa.com
+- Email : admin@orionexa.net
 - Téléphone : +228 71 06 27 30
 - Adresse : Lomé, Togo
 - Horaires : Lundi-Vendredi 8h-18h, Samedi 9h-13h

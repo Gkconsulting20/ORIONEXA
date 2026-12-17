@@ -313,7 +313,7 @@ function newsletterHtml(issue, content, date) {
 <body>
   <div class="header"><h1>Newsletter Orionexa</h1><div class="issue">N°${issue} - Actualité Économique Hebdomadaire</div><div class="date">${escapeHtml(date)}</div></div>
   <div class="content">${cleanGeneratedHtml(content)}</div>
-  <div class="footer"><p><strong>Orionexa</strong> - La gestion moderne, sans limites.</p><p>Comptabilité • Fiscalité • Digitalisation • Formation</p><p><a href="https://orionexa.net">www.orionexa.net</a> | admin@orionexa.com</p><p style="font-size:12px;color:#999">Pour vous désinscrire, contactez admin@orionexa.com</p></div>
+  <div class="footer"><p><strong>Orionexa</strong> - La gestion moderne, sans limites.</p><p>Comptabilité • Fiscalité • Digitalisation • Formation</p><p><a href="https://orionexa.net">www.orionexa.net</a> | admin@orionexa.net</p><p style="font-size:12px;color:#999">Pour vous désinscrire, contactez admin@orionexa.net</p></div>
 </body>
 </html>`;
 }
@@ -440,7 +440,7 @@ async function sendNewsletterEmail(apiKey, subscriber, newsletter, htmlContent) 
     body: JSON.stringify({
       sender: { name: "Orionexa", email: "gkconsulting20@gmail.com" },
       to: [{ email: subscriber.email, name }],
-      replyTo: { email: "admin@orionexa.com", name: "Orionexa" },
+      replyTo: { email: "admin@orionexa.net", name: "Orionexa" },
       subject: newsletter.subject,
       htmlContent: personalizedHtml
     })
