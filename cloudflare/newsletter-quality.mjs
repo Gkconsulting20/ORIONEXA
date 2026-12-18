@@ -185,6 +185,39 @@ export function selectFreshArticles(articles, options = {}) {
   return selected.slice(0, limit);
 }
 
+// Croisement des informations (décision Cap, 18 déc. 2026) : la presse
+// officielle/institutionnelle et la presse d'opposition (Le Correcteur,
+// lecorrecteur.tg, hebdomadaire privé togolais) sont interrogées à la même
+// priorité ; l'étiquette d'angle accompagne chaque source dans le prompt
+// pour que la rédaction présente les deux angles sans prendre parti.
+export const OFFICIAL_PRESS_DOMAINS = [
+  "togopresse.tg",
+  "republicoftogo.com",
+  "gouv.tg",
+  "otr.tg"
+];
+export const OPPOSITION_PRESS_DOMAINS = ["lecorrecteur.tg"];
+const TOGOLESE_INDEPENDENT_DOMAINS = [
+  "togofirst.com",
+  "icilome.com",
+  "afreepress.tg"
+];
+
+export function sourceAngleLabel(link) {
+  let hostname = "";
+  try {
+    hostname = new URL(link).hostname.toLowerCase();
+  } catch {
+    return "source régionale/internationale (appoint)";
+  }
+  const matches = (domains) =>
+    domains.some((domain) => hostname === domain || hostname.endsWith(`.${domain}`));
+  if (matches(OPPOSITION_PRESS_DOMAINS)) return "presse togolaise d'opposition";
+  if (matches(OFFICIAL_PRESS_DOMAINS)) return "presse officielle/institutionnelle togolaise";
+  if (matches(TOGOLESE_INDEPENDENT_DOMAINS)) return "presse togolaise";
+  return "source régionale/internationale (appoint)";
+}
+
 export function formatSourceDate(date) {
   return new Intl.DateTimeFormat("fr-FR", {
     day: "numeric",

@@ -6,6 +6,7 @@ import {
   normalizeUrl,
   parseArticleDate,
   selectFreshArticles,
+  sourceAngleLabel,
   serperTbs,
   validateNewsletterHtml
 } from "../cloudflare/newsletter-quality.mjs";
@@ -62,17 +63,17 @@ test("anti-recyclage : titres et URL des derniers numéros exclus", () => {
 test("presse togolaise prioritaire sur les sources régionales", () => {
   const articles = [
     { title: "Régional frais", link: "https://bceao.int/a", date: "il y a 1 jour" },
-    { title: "Journal du Togo", link: "https://www.journaldutogo.com/b", date: "il y a 3 jours" },
+    { title: "Le Correcteur", link: "https://lecorrecteur.tg/b", date: "il y a 3 jours" },
     { title: "Togo Presse", link: "https://togopresse.tg/c", date: "il y a 2 jours" }
   ];
   const selected = selectFreshArticles(articles, {
     now: NOW,
     maxAgeDays: 7,
-    priorityDomains: ["journaldutogo.com", "togopresse.tg"]
+    priorityDomains: ["togopresse.tg", "lecorrecteur.tg"]
   });
   assert.deepEqual(
     selected.map((a) => a.title),
-    ["Togo Presse", "Journal du Togo", "Régional frais"]
+    ["Togo Presse", "Le Correcteur", "Régional frais"]
   );
 });
 
@@ -103,5 +104,36 @@ test("salutation : prénom réel ou Bonjour tout court, jamais Administrateur", 
   assert.equal(
     greetingHtml({ prenom: "Afi" }, escapeHtml),
     "Bonjour <strong>Afi</strong>,"
+  );
+});
+
+test("croisement : angle officiel, opposition, presse togolaise, appoint", () => {
+  assert.equal(
+    sourceAngleLabel("https://lecorrecteur.tg/post-politique-19-5"),
+    "presse togolaise d'opposition"
+  );
+  assert.equal(
+    sourceAngleLabel("https://www.lecorrecteur.tg/post-correction-14-20"),
+    "presse togolaise d'opposition"
+  );
+  assert.equal(
+    sourceAngleLabel("https://togopresse.tg/actualite"),
+    "presse officielle/institutionnelle togolaise"
+  );
+  assert.equal(
+    sourceAngleLabel("https://togo.gouv.tg/actualites"),
+    "presse officielle/institutionnelle togolaise"
+  );
+  assert.equal(
+    sourceAngleLabel("https://www.togofirst.com/fr/economie"),
+    "presse togolaise"
+  );
+  assert.equal(
+    sourceAngleLabel("https://www.agenceecofin.com/article"),
+    "source régionale/internationale (appoint)"
+  );
+  assert.equal(
+    sourceAngleLabel("pas une url"),
+    "source régionale/internationale (appoint)"
   );
 });

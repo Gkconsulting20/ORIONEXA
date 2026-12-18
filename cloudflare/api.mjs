@@ -10,6 +10,7 @@ import {
   normalizeTitle,
   normalizeUrl,
   selectFreshArticles,
+  sourceAngleLabel,
   serperTbs,
   validateNewsletterHtml
 } from "./newsletter-quality.mjs";
@@ -257,10 +258,19 @@ function cleanGeneratedHtml(value) {
 // ce qui a produit la n° 9 remplie d'informations de juin à octobre 2026.
 // Presse togolaise = source principale (décision Cap, 18 déc. 2026) : ce
 // sont ses publications qui sont les plus actuelles. Les sources régionales
-// et internationales ne complètent qu'en appoint.
+// et internationales ne complètent qu'en appoint. Domaines vérifiés un par
+// un le 18 déc. 2026 (organes réels, publications récentes) : Togo Presse
+// (quotidien national, EDITOGO), Le Correcteur (hebdomadaire privé
+// d'opposition), Togo First, République Togolaise (portail d'information),
+// Ici Lomé, AfreePress (agence de presse), gouv.tg (portail gouvernemental)
+// et OTR (Office Togolais des Recettes). « Journal du Togo » a été retiré
+// le même jour : cet organe n'existe pas (correction de Cap).
+// Croisement (décision Cap, 18 déc. 2026) : presse officielle et presse
+// d'opposition (Le Correcteur) à la même priorité, pour croiser les
+// informations ; voir sourceAngleLabel et le prompt de rédaction.
 const TOGOLESE_PRESS_DOMAINS = [
-  "journaldutogo.com",
   "togopresse.tg",
+  "lecorrecteur.tg",
   "togofirst.com",
   "republicoftogo.com",
   "icilome.com",
@@ -269,8 +279,8 @@ const TOGOLESE_PRESS_DOMAINS = [
   "otr.tg"
 ];
 const NEWS_QUERIES = [
-  "Togo économie site:journaldutogo.com",
   "Togo économie site:togopresse.tg",
+  "Togo économie site:lecorrecteur.tg",
   "Togo économie site:togofirst.com",
   "Togo économie site:republicoftogo.com",
   "Togo économie site:icilome.com",
@@ -514,7 +524,7 @@ Ton professionnel et accessible. N'inclus pas de document HTML complet ni de bal
     const newsContext = sources
       .map(
         (item, index) =>
-          `${index + 1}. ${item.title}\n   Source: ${item.source}\n   Date: ${formatSourceDate(item.publishedAt)}\n   Lien: ${item.link}\n   Résumé: ${item.snippet}`
+          `${index + 1}. ${item.title}\n   Source: ${item.source} (${sourceAngleLabel(item.link)})\n   Date: ${formatSourceDate(item.publishedAt)}\n   Lien: ${item.link}\n   Résumé: ${item.snippet}`
       )
       .join("\n\n");
     prompt = `Génère la Newsletter Orionexa N°${issue} pour la semaine ${weekNumber(now)} de ${year}.
@@ -530,7 +540,9 @@ Rédige en HTML avec h2, h3, p, ul, li et strong :
 5. Conseil pratique de la semaine
 6. Chiffre clé uniquement si une statistique vérifiable apparaît dans les sources ci-dessus, avec sa source et sa date ; sinon, omets cette rubrique.
 
-Chaque point d'actualité se termine par la source et la date entre parenthèses, par exemple (Togo First, 16 décembre 2026). Ton professionnel et accessible. N'inclus pas de document HTML complet ni de balises script.`;
+CROISEMENT DES INFORMATIONS : les sources ci-dessus mélangent presse officielle/institutionnelle togolaise et presse togolaise d'opposition (Le Correcteur), l'angle de chaque source est indiqué entre parenthèses après son nom. Quand un même sujet est couvert à la fois par la presse officielle et par Le Correcteur, présente les deux angles dans le même point : ce que rapporte la source officielle et ce que rapporte Le Correcteur, chaque affirmation attribuée à sa source avec sa date, sans prendre parti et sans trancher entre elles. Faits vérifiés seulement : distingue le fait établi de l'accusation, de l'opinion et de la revendication, et attribue toujours ces dernières à leur auteur (« selon Le Correcteur », « d'après Togo Presse »). Si les chiffres ou les versions divergent entre sources, présente les deux avec leurs sources au lieu d'en choisir une. Un sujet couvert par une seule source, officielle ou d'opposition, est présenté comme rapporté par cette source, jamais comme un fait établi sans attribution.
+
+Chaque point d'actualité se termine par la source et la date entre parenthèses, par exemple (Togo First, 16 décembre 2026) ; un point croisé cite les deux sources avec leurs dates. Ton professionnel et accessible. N'inclus pas de document HTML complet ni de balises script.`;
   }
 
   const rawContent = await askCloudflareAI(
