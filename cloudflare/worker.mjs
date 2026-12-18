@@ -1,4 +1,9 @@
-import { handleApiRequest, generateNewsletter, sendLatestNewsletter } from "./api.mjs";
+import {
+  handleApiRequest,
+  generateNewsletter,
+  sendLatestNewsletter,
+  sendQualityAlert
+} from "./api.mjs";
 import { handleOrionGrokProxy } from "./orion-grok-proxy.mjs";
 
 const PAGE_ASSETS = new Map([
@@ -131,7 +136,21 @@ export default {
           }
         }
         if (!newsletter) throw lastError;
-        console.log("Newsletter hebdomadaire générée :", newsletter.issue, newsletter.subject);
+        console.log(
+          "Newsletter hebdomadaire générée :",
+          newsletter.issue,
+          newsletter.subject,
+          "mode",
+          newsletter.mode
+        );
+        // Semaine creuse : numéro conseils envoyé, administration alertée.
+        if (newsletter.mode === "conseils") {
+          try {
+            await sendQualityAlert(env, newsletter);
+          } catch (alertError) {
+            console.error("Échec de l'alerte semaine creuse :", alertError);
+          }
+        }
         // L'envoi ne doit JAMAIS faire échouer la publication : le numéro
         // est déjà stocké en base à ce stade. Un échec Brevo (clé invalide,
         // réseau, destinataires) est journalisé mais n'interrompt pas
@@ -147,7 +166,13 @@ export default {
         } catch (sendError) {
           console.error("Échec de l'envoi de la newsletter (numéro déjà publié) :", sendError);
         }
-        await logRun(failed > 0 && sent === 0 ? "sent_failed" : "sent", {
+        await logRun(
+          failed > 0 && sent === 0
+            ? "sent_failed"
+            : newsletter.mode === "conseils"
+              ? "sent_conseils"
+              : "sent",
+          {
           issue: newsletter.issue,
           sent,
           failed

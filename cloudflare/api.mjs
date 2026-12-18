@@ -1,5 +1,18 @@
 import { CHAT_SYSTEM_PROMPT, NEWSLETTER_SYSTEM_PROMPT } from "./prompts.mjs";
 import { mergeNewsletterIndexes } from "./newsletter-index.mjs";
+import {
+  ANTI_RECYCLE_ISSUES,
+  FALLBACK_WINDOW_DAYS,
+  FRESH_WINDOW_DAYS,
+  MIN_FRESH_SOURCES,
+  formatSourceDate,
+  greetingHtml,
+  normalizeTitle,
+  normalizeUrl,
+  selectFreshArticles,
+  serperTbs,
+  validateNewsletterHtml
+} from "./newsletter-quality.mjs";
 
 // Modèles Workers AI pour le chatbot (ordre de préférence).
 // Le modèle Qwen3-30B a été retiré par Cloudflare le 2026-11-20, ce qui a
@@ -238,28 +251,63 @@ function cleanGeneratedHtml(value) {
     .replace(/javascript\s*:/gi, "");
 }
 
-async function fetchRecentNews(apiKey) {
+// Requêtes ciblées par source fiable + requêtes générales de complément.
+// Le filtre de date Serper (tbs) est indispensable : sans lui, Google News
+// renvoie ses résultats les plus pertinents, pas les plus récents — c'est
+// ce qui a produit la n° 9 remplie d'informations de juin à octobre 2026.
+// Presse togolaise = source principale (décision Cap, 18 déc. 2026) : ce
+// sont ses publications qui sont les plus actuelles. Les sources régionales
+// et internationales ne complètent qu'en appoint.
+const TOGOLESE_PRESS_DOMAINS = [
+  "journaldutogo.com",
+  "togopresse.tg",
+  "togofirst.com",
+  "republicoftogo.com",
+  "icilome.com",
+  "afreepress.tg",
+  "gouv.tg",
+  "otr.tg"
+];
+const NEWS_QUERIES = [
+  "Togo économie site:journaldutogo.com",
+  "Togo économie site:togopresse.tg",
+  "Togo économie site:togofirst.com",
+  "Togo économie site:republicoftogo.com",
+  "Togo économie site:icilome.com",
+  "Togo économie site:afreepress.tg",
+  "Togo économie site:gouv.tg",
+  "fiscalité Togo site:otr.tg",
+  "Togo économie actualité presse togolaise",
+  "fiscalité entreprise Togo",
+  // Appoint régional seulement.
+  "Togo site:agenceecofin.com",
+  "BCEAO UEMOA site:bceao.int",
+  "CEDEAO commerce site:ecowas.int",
+  "CEDEAO commerce Afrique de l'Ouest"
+];
+
+async function fetchNewsWindow(apiKey, now, windowDays) {
   if (!apiKey) {
     throw new Error(
       "La clé SERPER_API_KEY doit être configurée pour générer une newsletter fondée sur des actualités récentes."
     );
   }
 
-  const queries = [
-    "Togo économie actualité",
-    "CEDEAO commerce Afrique Ouest",
-    "fiscalité entreprise Togo"
-  ];
   const articles = [];
-
-  for (const query of queries) {
+  for (const query of NEWS_QUERIES) {
     const response = await fetch("https://google.serper.dev/news", {
       method: "POST",
       headers: {
         "X-API-KEY": apiKey,
         "Content-Type": "application/json"
       },
-      body: JSON.stringify({ q: query, gl: "tg", hl: "fr", num: 10 })
+      body: JSON.stringify({
+        q: query,
+        gl: "tg",
+        hl: "fr",
+        num: 10,
+        tbs: serperTbs(now, windowDays)
+      })
     });
     if (!response.ok) {
       throw new Error(`La recherche d’actualités a échoué (${response.status}).`);
@@ -267,16 +315,79 @@ async function fetchRecentNews(apiKey) {
     const result = await response.json();
     articles.push(...(Array.isArray(result.news) ? result.news : []));
   }
+  return articles;
+}
 
-  const seen = new Set();
-  return articles
-    .filter((article) => {
-      const title = String(article.title || "").trim();
-      if (!title || seen.has(title)) return false;
-      seen.add(title);
-      return true;
-    })
-    .slice(0, 15);
+// Anti-recyclage : titres et URL des sources des derniers numéros, pour ne
+// jamais republier la même information semaine après semaine. La table est
+// créée si besoin (même patron que newsletter_runs) ; pour les numéros
+// antérieurs à cette table, on récupère au moins les liens présents dans
+// leur HTML stocké.
+async function loadRecycledSources(db) {
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS newsletter_sources (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        issue INTEGER NOT NULL,
+        title TEXT NOT NULL,
+        normalized_title TEXT NOT NULL,
+        url TEXT NOT NULL,
+        normalized_url TEXT NOT NULL,
+        source TEXT,
+        published_at TEXT,
+        used_at TEXT NOT NULL
+      )`
+    )
+    .run();
+
+  const excludedTitles = new Set();
+  const excludedUrls = new Set();
+  const stored = await db
+    .prepare(
+      `SELECT normalized_title, normalized_url FROM newsletter_sources
+       WHERE issue > (SELECT COALESCE(MAX(issue), 0) FROM newsletter_sources) - ?`
+    )
+    .bind(ANTI_RECYCLE_ISSUES)
+    .all();
+  for (const row of stored.results || []) {
+    if (row.normalized_title) excludedTitles.add(row.normalized_title);
+    if (row.normalized_url) excludedUrls.add(row.normalized_url);
+  }
+
+  const previous = await db
+    .prepare(
+      "SELECT html_content FROM generated_newsletters ORDER BY issue DESC LIMIT ?"
+    )
+    .bind(ANTI_RECYCLE_ISSUES)
+    .all();
+  for (const row of previous.results || []) {
+    for (const match of String(row.html_content || "").matchAll(/href="(https?:[^"]+)"/gi)) {
+      excludedUrls.add(normalizeUrl(match[1]));
+    }
+  }
+  return { excludedTitles, excludedUrls };
+}
+
+async function storeUsedSources(db, issue, sources, usedAt) {
+  for (const source of sources) {
+    await db
+      .prepare(
+        `INSERT INTO newsletter_sources
+          (issue, title, normalized_title, url, normalized_url, source, published_at, used_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        issue,
+        source.title,
+        normalizeTitle(source.title),
+        source.link,
+        normalizeUrl(source.link),
+        source.source,
+        source.publishedAt.toISOString(),
+        usedAt
+      )
+      .run();
+  }
 }
 
 function newsletterDate(date = new Date()) {
@@ -294,7 +405,21 @@ function weekNumber(date = new Date()) {
   return Math.ceil((date.getTime() - start.getTime()) / (7 * 24 * 60 * 60 * 1000));
 }
 
-function newsletterHtml(issue, content, date) {
+// Section sources déterministe, ajoutée par le code (pas par le modèle) :
+// chaque information publiée est ainsi datée, sourcée et liée, et le
+// contrôle qualité peut vérifier liens et dates dans le HTML final.
+function sourcesSectionHtml(sources) {
+  if (!sources.length) return "";
+  const items = sources
+    .map(
+      (source) =>
+        `<li><a href="${escapeHtml(source.link)}">${escapeHtml(source.title)}</a> — ${escapeHtml(source.source)}, ${escapeHtml(formatSourceDate(source.publishedAt))}</li>`
+    )
+    .join("");
+  return `<h2>Sources</h2><ul>${items}</ul>`;
+}
+
+function newsletterHtml(issue, content, date, subtitle = "Actualité Économique Hebdomadaire") {
   return `<!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -311,14 +436,14 @@ function newsletterHtml(issue, content, date) {
   </style>
 </head>
 <body>
-  <div class="header"><h1>Newsletter Orionexa</h1><div class="issue">N°${issue} - Actualité Économique Hebdomadaire</div><div class="date">${escapeHtml(date)}</div></div>
+  <div class="header"><h1>Newsletter Orionexa</h1><div class="issue">N°${issue} - ${escapeHtml(subtitle)}</div><div class="date">${escapeHtml(date)}</div></div>
   <div class="content">${cleanGeneratedHtml(content)}</div>
   <div class="footer"><p><strong>Orionexa</strong> - La gestion moderne, sans limites.</p><p>Comptabilité • Fiscalité • Digitalisation • Formation</p><p><a href="https://orionexa.net">www.orionexa.net</a> | admin@orionexa.net</p><p style="font-size:12px;color:#999">Pour vous désinscrire, contactez admin@orionexa.net</p></div>
 </body>
 </html>`;
 }
 
-export async function generateNewsletter(request, env) {
+export async function generateNewsletter(request, env, options = {}) {
   const db = requireDatabase(env);
   if (!env.AI) throw new Error("Le binding Workers AI n’est pas configuré.");
 
@@ -331,31 +456,83 @@ export async function generateNewsletter(request, env) {
     0
   );
   const issue = Math.max(highestStaticIssue, Number(latestRow?.issue) || 0) + 1;
-  const now = new Date();
+  const now = options.now || new Date();
   const date = newsletterDate(now);
   const year = now.getFullYear();
-  const news = await fetchRecentNews(env.SERPER_API_KEY);
-  const newsContext = news
-    .map(
-      (item, index) =>
-        `${index + 1}. ${item.title}\n   Source: ${item.source || "Source non précisée"}\n   Date: ${item.date || "Récente"}\n   Résumé: ${item.snippet || ""}`
-    )
-    .join("\n\n");
 
-  const prompt = `Génère la Newsletter Orionexa N°${issue} pour la semaine ${weekNumber(now)} de ${year}.
+  // Porte qualité fraîcheur (décision Cap, 18 déc. 2026) :
+  // 1. fenêtre 7 jours ; 2. si moins de 5 sources fraîches vérifiées,
+  // repli explicite à 14 jours avec mention honnête ; 3. si toujours
+  // moins de 5, numéro de conseils pratiques sans prétention d'actualité
+  // plutôt qu'une fausse fraîcheur recyclée.
+  const recycled = await loadRecycledSources(db);
+  let windowDays = FRESH_WINDOW_DAYS;
+  let sources = selectFreshArticles(
+    await fetchNewsWindow(env.SERPER_API_KEY, now, windowDays),
+    { now, maxAgeDays: windowDays, priorityDomains: TOGOLESE_PRESS_DOMAINS, ...recycled }
+  );
+  if (sources.length < MIN_FRESH_SOURCES) {
+    windowDays = FALLBACK_WINDOW_DAYS;
+    sources = selectFreshArticles(
+      await fetchNewsWindow(env.SERPER_API_KEY, now, windowDays),
+      { now, maxAgeDays: windowDays, priorityDomains: TOGOLESE_PRESS_DOMAINS, ...recycled }
+    );
+  }
+  const mode =
+    sources.length >= MIN_FRESH_SOURCES
+      ? windowDays === FRESH_WINDOW_DAYS
+        ? "actualite"
+        : "actualite-14j"
+      : "conseils";
+  if (mode === "conseils") sources = [];
 
-ACTUALITÉS RÉCENTES (utilise uniquement ces informations, n'invente aucun chiffre ni fait) :
+  let prompt;
+  let subject;
+  let subtitle;
+  if (mode === "conseils") {
+    subject = `Newsletter Orionexa N°${issue} - Conseils pratiques`;
+    subtitle = "Conseils pratiques pour votre entreprise";
+    prompt = `Génère la Newsletter Orionexa N°${issue} pour la semaine ${weekNumber(now)} de ${year}.
+
+CONTEXTE : l'actualité économique vérifiée de la semaine est insuffisante. Ce numéro est donc un numéro de CONSEILS PRATIQUES, sans aucune prétention d'actualité : ne présente aucun fait comme récent, n'invente ni chiffre, ni échéance, ni mesure fiscale.
+
+Rédige en HTML avec h2, h3, p, ul, li et strong :
+1. Éditorial (2-3 phrases, annoncer honnêtement un numéro de conseils)
+2. Bien tenir sa comptabilité au quotidien (3-4 conseils concrets)
+3. Trésorerie et facturation (2-3 conseils concrets)
+4. Focus fiscal et comptable (rappels généraux sans inventer d'échéance)
+5. Conseil pratique de la semaine
+
+Ton professionnel et accessible. N'inclus pas de document HTML complet ni de balises script.`;
+  } else {
+    subject = `Newsletter Orionexa N°${issue} - Actualité Économique`;
+    subtitle = "Actualité Économique Hebdomadaire";
+    const period =
+      mode === "actualite"
+        ? "des 7 derniers jours"
+        : "des 14 derniers jours (semaine creuse en actualité vérifiée : mentionne honnêtement cette période dans l'éditorial, ne dis pas « cette semaine »)";
+    const newsContext = sources
+      .map(
+        (item, index) =>
+          `${index + 1}. ${item.title}\n   Source: ${item.source}\n   Date: ${formatSourceDate(item.publishedAt)}\n   Lien: ${item.link}\n   Résumé: ${item.snippet}`
+      )
+      .join("\n\n");
+    prompt = `Génère la Newsletter Orionexa N°${issue} pour la semaine ${weekNumber(now)} de ${year}.
+
+ACTUALITÉS VÉRIFIÉES ${period} (utilise uniquement ces informations, n'invente aucun chiffre ni fait, ne reprends aucune information absente de cette liste) :
 ${newsContext}
 
 Rédige en HTML avec h2, h3, p, ul, li et strong :
 1. Éditorial (2-3 phrases)
-2. Actualités économiques du Togo (3-4 points, sources si pertinentes)
-3. Actualités de la CEDEAO (2-3 points si les sources le permettent)
+2. Actualités économiques du Togo (points tirés des sources ci-dessus)
+3. Actualités de la CEDEAO (points tirés des sources ci-dessus, si elles le permettent)
 4. Focus fiscal et comptable (rappels et conseils sans inventer d'échéance)
 5. Conseil pratique de la semaine
-6. Chiffre clé uniquement si une statistique vérifiable apparaît dans les sources.
+6. Chiffre clé uniquement si une statistique vérifiable apparaît dans les sources ci-dessus, avec sa source et sa date ; sinon, omets cette rubrique.
 
-Ton professionnel et accessible. N'inclus pas de document HTML complet ni de balises script.`;
+Chaque point d'actualité se termine par la source et la date entre parenthèses, par exemple (Togo First, 16 décembre 2026). Ton professionnel et accessible. N'inclus pas de document HTML complet ni de balises script.`;
+  }
+
   const rawContent = await askCloudflareAI(
     env,
     [
@@ -365,15 +542,49 @@ Ton professionnel et accessible. N'inclus pas de document HTML complet ni de bal
     2500
   );
 
-  const content = String(rawContent)
-    .replace(/```html\n?/gi, "")
-    .replace(/```\n?/g, "")
-    .replace(/<!DOCTYPE html>[\s\S]*?<body>/gi, "")
-    .replace(/<\/body>[\s\S]*?<\/html>/gi, "")
-    .trim();
-  const subject = `Newsletter Orionexa N°${issue} - Actualité Économique`;
+  const content =
+    String(rawContent)
+      .replace(/```html\n?/gi, "")
+      .replace(/```\n?/g, "")
+      .replace(/<!DOCTYPE html>[\s\S]*?<body>/gi, "")
+      .replace(/<\/body>[\s\S]*?<\/html>/gi, "")
+      .trim() + sourcesSectionHtml(sources);
   const createdAt = now.toISOString();
-  const html = newsletterHtml(issue, content, date);
+  const html = newsletterHtml(issue, content, date, subtitle);
+
+  // Contrôle automatique avant stockage/envoi : liens et dates des sources
+  // présents, aucune source hors fenêtre, aucune salutation technique.
+  const problems = validateNewsletterHtml(html, sources, {
+    now,
+    maxAgeDays: windowDays
+  });
+  if (problems.length) {
+    throw new Error(
+      `Contrôle qualité newsletter refusé : ${problems.join(" ; ")}`
+    );
+  }
+
+  const result = {
+    issue,
+    subject,
+    date,
+    createdAt,
+    filePath: `newsletter-${issue}.html`,
+    status: "generated",
+    sentCount: 0,
+    mode,
+    windowDays,
+    sources: sources.map((source) => ({
+      title: source.title,
+      source: source.source,
+      link: source.link,
+      publishedAt: source.publishedAt.toISOString(),
+      ageDays: source.ageDays
+    }))
+  };
+
+  // Essai de génération : aucun stockage, aucun envoi.
+  if (options.dryRun) return { ...result, html };
 
   await db
     .prepare(
@@ -383,16 +594,34 @@ Ton professionnel et accessible. N'inclus pas de document HTML complet ni de bal
     )
     .bind(issue, subject, date, createdAt, html)
     .run();
+  if (sources.length) await storeUsedSources(db, issue, sources, createdAt);
 
-  return {
-    issue,
-    subject,
-    date,
-    createdAt,
-    filePath: `newsletter-${issue}.html`,
-    status: "generated",
-    sentCount: 0
-  };
+  return result;
+}
+
+// Alerte semaine creuse : le numéro conseils part aux abonnés, mais
+// l'administration est prévenue que l'actualité vérifiée manquait.
+export async function sendQualityAlert(env, newsletter) {
+  if (!env.BREVO_API_KEY) return false;
+  const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: {
+      "api-key": env.BREVO_API_KEY,
+      "Content-Type": "application/json",
+      Accept: "application/json"
+    },
+    body: JSON.stringify({
+      sender: { name: "Orionexa", email: "gkconsulting20@gmail.com" },
+      to: [{ email: "admin@orionexa.net", name: "Orionexa" }],
+      replyTo: { email: "admin@orionexa.net", name: "Orionexa" },
+      subject: `Newsletter N°${newsletter.issue} : semaine creuse, numéro conseils envoyé`,
+      htmlContent:
+        `<p>La newsletter N°${newsletter.issue} est partie en numéro de conseils pratiques : ` +
+        `moins de ${MIN_FRESH_SOURCES} informations fraîches vérifiées sur ${FALLBACK_WINDOW_DAYS} jours ` +
+        `après filtre de date et anti-recyclage. Aucune vieille information n'a été recyclée.</p>`
+    })
+  });
+  return response.ok;
 }
 
 async function getNewsletterForSending(request, env) {
@@ -424,10 +653,9 @@ async function getNewsletterForSending(request, env) {
 }
 
 async function sendNewsletterEmail(apiKey, subscriber, newsletter, htmlContent) {
-  const greeting = subscriber.prenom || "Cher abonné";
   const personalizedHtml = htmlContent.replace(
     '<div class="content">',
-    `<div class="content"><p style="margin-bottom:20px;color:#666">Bonjour <strong>${escapeHtml(greeting)}</strong>,</p>`
+    `<div class="content"><p style="margin-bottom:20px;color:#666">${greetingHtml(subscriber, escapeHtml)}</p>`
   );
   const name = [subscriber.prenom, subscriber.nom].filter(Boolean).join(" ");
   const response = await fetch("https://api.brevo.com/v3/smtp/email", {
@@ -707,7 +935,9 @@ export async function handleApiRequest(request, env) {
     }
 
     if (routeKey === "POST /api/newsletters/generate") {
-      const newsletter = await generateNewsletter(request, env);
+      // ?dryRun=1 : essai de génération sans stockage ni envoi (admin).
+      const dryRun = new URL(request.url).searchParams.get("dryRun") === "1";
+      const newsletter = await generateNewsletter(request, env, { dryRun });
       return json({ success: true, newsletter });
     }
     if (routeKey === "POST /api/newsletters/send") {
